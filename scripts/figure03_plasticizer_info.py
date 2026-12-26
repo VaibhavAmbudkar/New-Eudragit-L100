@@ -1,11 +1,11 @@
 """
 Figure 3 - Plasticizer comparison: TEC vs PEG400 in the Eudragit L100 film.
 
-Four panels (triplicate 50 ns replicates, mean +/- SD):
-  (A) System potential energy
-  (B) Per-chain radius of gyration
-  (C) Polymer-plasticizer hydrogen bonds per frame
-  (D) Polymer-plasticizer interaction energy, Coul-SR / LJ-SR decomposition
+Four panels:
+  (A) System potential energy (mean +/- SD; compressed y-scale)
+  (B) Per-chain radius of gyration (rep1 mean +/- chain-to-chain SD)
+  (C) Polymer-plasticizer hydrogen bonds per frame (mean +/- SD, n = 3)
+  (D) Polymer-plasticizer interaction energy, Coul-SR / LJ-SR (mean +/- SD, n = 3)
 
 Data: all-atom MD (GROMACS), 5-chain L100 film with IPA co-solvent,
 15 TEC or 10 PEG400 molecules, 3 x 50 ns replicates per system.
@@ -18,6 +18,7 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.ticker
 
 # ----------------------------------------------------------------------
 # Data - per-replicate values; means and SDs are computed below
@@ -27,7 +28,7 @@ x = [0, 1]
 
 # (A) system potential energy (kJ/mol): [mean, sd] from 3 replicates
 pe    = [-336636, -330718]
-pe_sd = [7, 42]
+pe_sd = [7.2, 42.1]
 
 # (B) per-chain Rg (nm)  (rep1 mean; sd = chain-to-chain spread)
 rg    = [0.719, 0.779]
@@ -73,22 +74,42 @@ def style(ax, title):
     ax.grid(alpha=0.2, axis='y')
 
 
-# (A) potential energy
+# (A) potential energy - continuous bars on a compressed (piecewise) y-scale
 ax = axes[0, 0]
+
+# data breakpoints -> relative heights on the panel.
+# The two 140 kJ/mol windows around the bar tips get equal magnification;
+# everything else is compressed.
+data_pts = [-336700, -336560, -330790, -330650, 0]
+disp_pts = [0.0, 1.7, 2.2, 3.9, 4.9]
+# the outer points only stop np.interp from flattening beyond the axis limits
+data_full = [-400000] + data_pts + [10000]
+disp_full = [-100.0] + disp_pts + [6.0]
+ax.set_yscale('function', functions=(
+    lambda v: np.interp(v, data_full, disp_full),
+    lambda d: np.interp(d, disp_full, data_full)))
+
 ax.bar(x, pe, yerr=pe_sd, width=0.5, color=[TEC_C, PEG_C],
-       edgecolor='black', linewidth=1.3, capsize=8, error_kw=dict(lw=1.6))
-for xi, v in zip(x, pe):
-    ax.text(xi, v / 2, f"{v:,.0f}", ha='center', va='center',
-            fontsize=13, fontweight='bold', color='white')
+       edgecolor='black', linewidth=1.3, capsize=8,
+       error_kw=dict(lw=1.6, capthick=1.6))
+ax.set_ylim(data_pts[0], 0)
+ax.set_yticks([-336650, -336600, -330750, -330700, 0])
+ax.yaxis.set_major_formatter(
+    matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}".replace("-", "\u2212")))
 ax.set_ylabel("System potential energy (kJ/mol)")
 style(ax, "(A)")
+
+# marks on the y-axis only (not on the bars) flag the compressed intervals
+for d in (1.95, 4.4):
+    for off in (-0.04, 0.04):
+        ax.plot(0, (d + off) / disp_pts[-1], transform=ax.transAxes,
+                marker=[(-1, -0.6), (1, 0.6)], markersize=11, linestyle='none',
+                color='black', mew=1.3, clip_on=False, zorder=5)
 
 # (B) per-chain Rg
 ax = axes[0, 1]
 ax.bar(x, rg, yerr=rg_sd, width=0.5, color=[TEC_C, PEG_C],
        edgecolor='black', linewidth=1.3, capsize=8, error_kw=dict(lw=1.6))
-for xi, v, e in zip(x, rg, rg_sd):
-    ax.text(xi, v + e + 0.02, f"{v:.3f}", ha='center', fontsize=13, fontweight='bold')
 ax.set_ylabel("Per-chain $R_g$ (nm)")
 ax.set_ylim(0, 1.0)
 style(ax, "(B)")
@@ -97,8 +118,6 @@ style(ax, "(B)")
 ax = axes[1, 0]
 ax.bar(x, hb, yerr=hb_sd, width=0.5, color=[TEC_C, PEG_C],
        edgecolor='black', linewidth=1.3, capsize=8, error_kw=dict(lw=1.6))
-for xi, v, e in zip(x, hb, hb_sd):
-    ax.text(xi, v + e + 0.03, f"{v:.2f}", ha='center', fontsize=13, fontweight='bold')
 ax.set_ylabel("Polymer\u2013plasticizer H-bonds / frame")
 ax.set_ylim(0, 0.95)
 style(ax, "(C)")
