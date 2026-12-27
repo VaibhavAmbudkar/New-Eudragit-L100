@@ -21,6 +21,10 @@ rg_sd   = [0.039, 0.019, 0.018, 0.018, 0.004, 0.005, 0.003, 0.002]
 K       = [2307, 2209, 2196, 2135, 2193, 2167, 2110, 2159]      # MPa
 hb      = [0.000, 1.523, 1.815, 3.384, 8.556, 11.887, 24.523, 33.331]  # /frame
 
+# ---- errors for (B) and (C), 8 values each ----
+K_err  = [62, 137, 104, 157, 79, 82, 47, 44]          # SD of K over five time blocks
+hb_err = [0.0, 1.464, 1.605, 1.99, 3.155, 6.467, 9.041, 12.808]   # SD over analysed frames
+
 # ---- Panel D: chain-chain RDF data (r in nm, g(r) dimensionless) ----
 rdf_data = {
 2: dict(
@@ -54,24 +58,34 @@ fig.subplots_adjust(left=0.08, right=0.96, top=0.93, bottom=0.08, hspace=0.32, w
 
 # (A) Rg vs concentration
 ax = axes[0,0]
-ax.errorbar(conc, rg, yerr=rg_sd, fmt='o-', color=BLUE, lw=2.2, ms=9,
-            markeredgecolor='white', markeredgewidth=1.3, capsize=5, ecolor='#555555')
+ax.plot(conc, rg, 'o-', color=BLUE, lw=1.6, ms=3.5, zorder=2)
+ax.errorbar(conc, rg, yerr=rg_sd, fmt='none', ecolor='black', elinewidth=1.3,
+            capsize=5, capthick=1.3, zorder=3)      # small markers so small bars stay visible
 ax.set_xlabel("Polymer concentration (% w/v)")
 ax.set_ylabel("Per-chain $R_g$ (nm)")
 ax.set_title("(A)", loc='left', fontweight='bold')
-ax.set_ylim(0.65, 0.95); ax.grid(alpha=0.25)
+ax.set_ylim(0.72, 0.89); ax.grid(alpha=0.25)
 
 # (B) bulk modulus
 ax = axes[0,1]
-ax.plot(nchains, K, 's-', color=RED, lw=2.2, ms=9, markeredgecolor='white', markeredgewidth=1.3)
+ax.plot(nchains, K, 's-', color=RED, lw=1.6, ms=4)
+if K_err: ax.errorbar(nchains, K, yerr=K_err, fmt='none', ecolor='black', capsize=5, lw=1.3, zorder=3)
 ax.set_xlabel("Number of L100 chains")
 ax.set_ylabel("Bulk modulus, $K$ (MPa)")
 ax.set_title("(B)", loc='left', fontweight='bold')
-ax.set_ylim(0, 2500); ax.grid(alpha=0.25)
+ax.grid(alpha=0.25)
+if K_err:       # expanded axis so the bars can be read
+    lo = min(k-e for k, e in zip(K, K_err)); hi = max(k+e for k, e in zip(K, K_err))
+    pad = 0.12*(hi-lo); ax.set_ylim(lo-pad, hi+pad)
+    for yy in (0.035, 0.065):     # break marks: axis does not start at 0
+        ax.plot([-0.022, 0.022], [yy-0.012, yy+0.012], transform=ax.transAxes, color='black', lw=1.3, clip_on=False)
+else:
+    ax.set_ylim(0, 2500)
 
 # (C) inter-chain H-bonds
 ax = axes[1,0]
-ax.bar([str(n) for n in nchains], hb, color=BLUE, edgecolor='black', linewidth=1.1)
+ax.bar([str(n) for n in nchains], hb, color=BLUE, edgecolor='black', linewidth=1.1,
+       yerr=hb_err, capsize=5 if hb_err else 0)
 ax.set_xlabel("Number of L100 chains")
 ax.set_ylabel("Inter-chain H-bonds / frame")
 ax.set_title("(C)", loc='left', fontweight='bold')
@@ -111,5 +125,5 @@ ax.grid(alpha=0.2)
 
 fig.suptitle("Phase 5: Concentration series (2\u201350 L100 chains)",
              fontsize=16, fontweight='bold', y=0.985)
-fig.savefig("figure11_phase5_concentration.png", dpi=300, bbox_inches='tight', facecolor='white')
-print("saved figure11_phase5_concentration.png")
+fig.savefig("figure11_revised.png", dpi=300, bbox_inches='tight', facecolor='white')
+print("saved figure11_revised.png")

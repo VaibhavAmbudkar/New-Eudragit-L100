@@ -12,6 +12,15 @@ plt.rcParams.update({
 })
 
 BLUE = "#2C5F8A"; ORANGE = "#D96C3B"
+
+# ---- errors [acid, intestinal]; None = still to be calculated ----
+water_e = [87.25, 5.2]          # (B) acid: from earlier manuscript (925.71 +/- 87.25); intestinal: block SE
+dtec_e  = [0.036, 0.125]        # (E) SE over 18 molecules, same calculation as plotted values
+coul_e, lj_e = [120, 48], [22, 25]   # (D) gmx energy Err.Est
+rg_e, sep_e = [0.03, 0.025], [0.84, 0.24]   # (A), (C): as in the original script
+
+def pct_err(a, b, sa, sb):      # error of 100*(b-a)/a by propagation
+    return 100*abs(b/a)*np.sqrt((sa/a)**2 + (sb/b)**2)
 cond = ["Acid\n(gastric)", "Intestinal\n(ionized)"]
 x = [0, 1]
 
@@ -23,7 +32,7 @@ def bars(ax, vals, ylabel, title, fmt, ymax, errs=None, pct=True):
                linewidth=1.3, yerr=errs, capsize=7 if errs else 0,
                error_kw=dict(lw=1.5) if errs else {})
     for xi, v in zip(x, vals):
-        off = (errs[xi] if errs else 0) + ymax*0.02
+        off = (np.nan_to_num(errs[xi]) if errs else 0) + ymax*0.02
         ax.text(xi, v+off if v>=0 else v-off*3, fmt.format(v), ha='center',
                 va='bottom' if v>=0 else 'top', fontsize=12.5, fontweight='bold')
     ax.set_xticks(x); ax.set_xticklabels(cond)
@@ -40,26 +49,33 @@ bars(axes[0,0], [0.758, 1.015], "Per-chain $R_g$ (nm)", "(A) Chain size",
      "{:.3f}", 1.25, errs=[0.03, 0.025])
 # B: water uptake
 bars(axes[0,1], [925, 1501], "Water within 0.5 nm", "(B) Hydration",
-     "{:.0f}", 1750)
+     "{:.0f}", 1750, errs=water_e)
 # C: inter-chain distance
 bars(axes[0,2], [4.187, 5.464], "Inter-chain distance (nm)", "(C) Separation",
      "{:.2f}", 6.6, errs=[0.84, 0.24])
-# D: Coul-SR decomposition
-ax = axes[1,0]
-coul = [-6779, -27854]; lj = [-1229, 1072]
-w = 0.35; xa = np.arange(2)
-ax.bar(xa-w/2, coul, w, color="#4C72B0", edgecolor='black', linewidth=1.2, label="Coul-SR")
-ax.bar(xa+w/2, lj, w, color="#DD8452", edgecolor='black', linewidth=1.2, label="LJ-SR")
-ax.set_xticks(xa); ax.set_xticklabels(cond)
-ax.set_ylabel("Polymer\u2013solvent energy (kJ/mol)")
+# B: expanded y-axis so both error bars show; break marks show the axis does not start at 0
+ax = axes[0,1]; ax.set_ylim(750, 1600)
+for yy in (0.035, 0.065):
+    ax.plot([-0.025, 0.025], [yy-0.012, yy+0.012], transform=ax.transAxes, color='black', lw=1.3, clip_on=False)
+
+# D: Coul-SR / LJ-SR, one zoomed axis per value so each error bar is visible
+ax = axes[1,0]; ax.axis('off')
 ax.set_title("(D) Electrostatic driver", loc='left', fontweight='bold')
-ax.axhline(0, color='black', lw=0.9); ax.grid(alpha=0.2, axis='y')
-ax.legend(frameon=True, framealpha=0.95, edgecolor='#CCCCCC', loc='lower left')
-ax.text(0.5, 0.06, "Coul 4.1\u00d7 stronger", transform=ax.transAxes,
+panels = [("Acid Coul-SR", -6779, coul_e[0], "#4C72B0"), ("Intestinal Coul-SR", -27854, coul_e[1], "#4C72B0"),
+          ("Acid LJ-SR", -1229, lj_e[0], "#DD8452"), ("Intestinal LJ-SR", 1072, lj_e[1], "#DD8452")]
+for k, (name, v, e, c) in enumerate(panels):
+    m = ax.inset_axes([0.10 + 0.55*(k % 2), 0.55 if k < 2 else 0.07, 0.35, 0.33])
+    m.errorbar([0], [v], yerr=[e], fmt='o', ms=7, color=c, ecolor='black', capsize=8, lw=1.8)
+    m.set_xlim(-1, 1); m.set_xticks([]); m.set_ylim(v-2.2*e, v+2.2*e)
+    m.set_yticks([v-e, v, v+e]); m.tick_params(labelsize=10)
+    m.set_title(name, fontsize=11); m.grid(alpha=0.2, axis='y')
+ax.text(-0.14, 0.48, "Polymer\u2013solvent energy (kJ/mol)", rotation=90, va='center', ha='center',
+        transform=ax.transAxes, fontsize=13)
+ax.text(0.5, -0.06, "Coul 4.1\u00d7 stronger", transform=ax.transAxes,
         ha='center', fontsize=12.5, fontweight='bold', color="#4C72B0")
 # E: TEC diffusion
 bars(axes[1,1], [0.053, 0.556], "D(TEC) ($\\times10^{-5}$ cm$^2$/s)", "(E) Plasticizer mobility",
-     "{:.3f}", 0.68, pct=False)
+     "{:.3f}", 0.85, errs=dtec_e, pct=False)
 axes[1,1].text(0.5, 0.93, "10\u00d7 faster", transform=axes[1,1].transAxes,
         ha='center', va='top', fontsize=15, fontweight='bold', color=ORANGE)
 # F: summary of % changes
@@ -67,14 +83,24 @@ ax = axes[1,2]
 metrics = ["$R_g$", "Water", "Sep.", "Coul", "D(TEC)"]
 changes = [34, 62, 30, 311, 950]  # % changes; Coul (6779->27854)=311%, D 0.053->0.556=950%
 colors = [ORANGE]*3 + ["#4C72B0", "#2E8B57"]
-b = ax.barh(metrics[::-1], changes[::-1], color=colors[::-1], edgecolor='black', linewidth=1.2)
+errs_f = [pct_err(0.758, 1.015, *rg_e),
+          0,   # water bar: waits until both (B) errors are the same kind
+          pct_err(4.187, 5.464, *sep_e),
+          pct_err(6779, 27854, *coul_e),
+          pct_err(0.053, 0.556, *dtec_e) if dtec_e else 0]
+for k, (v, e) in enumerate(zip(changes[::-1], errs_f[::-1])):
+    ax.barh(k, v, color=colors[::-1][k], edgecolor='black', linewidth=1.2)
+    if e: ax.errorbar(v, k, xerr=e, fmt='none', ecolor='black', capsize=5, lw=1.5)
+ax.set_yticks(range(5)); ax.set_yticklabels(metrics[::-1])
 for i,(m,c) in enumerate(zip(metrics[::-1], changes[::-1])):
-    ax.text(c+15, i, f"+{c}%", va='center', fontsize=12, fontweight='bold')
+    ax.text(c+errs_f[::-1][i]+15, i, f"+{c}%", va='center', fontsize=12, fontweight='bold')
 ax.set_xlabel("Change on ionization (%)")
 ax.set_title("(F) Summary", loc='left', fontweight='bold')
-ax.set_xlim(0, 1100); ax.grid(alpha=0.2, axis='x')
+ax.set_xlim(0, max(1100, 950+errs_f[-1]+180)); ax.grid(alpha=0.2, axis='x')
 
 fig.suptitle("Phase 3: Acid \u2192 Intestinal pH-switch (5-chain L100 film)",
              fontsize=17, fontweight='bold', y=0.98)
-fig.savefig("figure08_final.png", dpi=300, bbox_inches='tight', facecolor='white')
-print("saved figure08_final.png")
+fig.text(0.5, 0.01, "Draft: (B) error types differ; (E) values not corrected for periodic boundaries",
+         ha='center', color='red', fontsize=12)
+fig.savefig("figure08_revised.png", dpi=300, bbox_inches='tight', facecolor='white')
+print("saved figure08_revised.png")
